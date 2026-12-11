@@ -344,6 +344,8 @@ class Studio(QMainWindow):
         self.language = language
         self.settings.setValue("language", language)
         self.update_language_labels()
+        if hasattr(self, 'residue_editor'):
+            self.residue_editor.set_language(language)
         for page_index in (0, 1, 2, 4):
             self.translate_page_widgets(self.pages.widget(page_index))
 
@@ -490,6 +492,7 @@ class Studio(QMainWindow):
     def structure_page(self):
         from PySide6.QtWidgets import QFileDialog
         from core.structure import fetch_pdb, load_pdb
+        from residue_editor import ResidueEditor
 
         self.current_structure = None
 
@@ -533,19 +536,27 @@ class Studio(QMainWindow):
         table.horizontalHeader().setSectionResizeMode(
             2, QHeaderView.ResizeMode.Stretch
         )
-        table.setMinimumHeight(240)
+        table.setMinimumHeight(80)
+        table.setMaximumHeight(135)
 
+        layout.setSpacing(10)
         layout.addWidget(table)
+
+        self.residue_editor = ResidueEditor()
+        layout.addWidget(self.residue_editor, 1)
+        self.residue_editor.set_language(self.language)
 
         notice = QLabel(
             "読み込んだ構造は現在、表示・確認専用です。"
             "ProteinMPNNとの接続は次の工程で実装します。"
         )
         notice.setWordWrap(True)
-        layout.addWidget(notice)
+        notice.hide()
 
         def show_structure(structure):
             self.current_structure = structure
+            self.residue_editor.set_structure(structure)
+            self.design_constraints = self.residue_editor.constraints
 
             status.setText(
                 f"Source: {structure.source} | "
@@ -554,6 +565,7 @@ class Studio(QMainWindow):
             )
 
             table.setRowCount(len(structure.chains))
+            table.setFixedHeight(min(135, 32 + 28 * len(structure.chains)))
 
             for row, chain in enumerate(structure.chains):
                 values = [
@@ -605,7 +617,6 @@ class Studio(QMainWindow):
         pdb_input.returnPressed.connect(fetch_structure)
         file_button.clicked.connect(open_structure)
 
-        layout.addStretch()
         return widget
 
     def design_page(self):
