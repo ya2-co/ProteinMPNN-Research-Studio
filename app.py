@@ -488,23 +488,125 @@ class Studio(QMainWindow):
         return widget
 
     def structure_page(self):
+        from PySide6.QtWidgets import QFileDialog
+        from core.structure import fetch_pdb, load_pdb
+
+        self.current_structure = None
+
         widget, layout = self.page(
             "構造（PDB）",
-            "配列設計に使用するタンパク質構造を確認します。"
+            "配列設計に使用するタンパク質構造を読み込みます。"
         )
-        layout.addWidget(self.create_metric_card("現在の構造", "2C9V / ヒトSOD1"))
-        layout.addWidget(label("対象鎖：A鎖・F鎖（各153残基）"))
-        layout.addWidget(label(
-            "固定残基：H46, H48, C57, H63, H71, H80, "
-            "D83, H120, D124, R143, C146"
-        ))
-        layout.addWidget(label(
-            "※ 現在は保存済み構造の情報を表示しています。",
-            12, False, "#69788F"
-        ))
+
+        input_row = QHBoxLayout()
+
+        pdb_input = QLineEdit()
+        pdb_input.setPlaceholderText("PDB ID (e.g. 2C9V)")
+        pdb_input.setMaxLength(4)
+
+        fetch_button = QPushButton('PDB取得')
+        file_button = QPushButton('ファイルを開く')
+
+        input_row.addWidget(pdb_input)
+        input_row.addWidget(fetch_button)
+        input_row.addWidget(file_button)
+
+        layout.addLayout(input_row)
+
+        status = QLabel('構造が選択されていません。')
+        status.setWordWrap(True)
+        layout.addWidget(status)
+
+        table = QTableWidget(0, 3)
+        table.setHorizontalHeaderLabels(
+            ["Chain", "Residues", "Sequence"]
+        )
+        table.setEditTriggers(
+            QTableWidget.EditTrigger.NoEditTriggers
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.Stretch
+        )
+        table.setMinimumHeight(240)
+
+        layout.addWidget(table)
+
+        notice = QLabel(
+            "読み込んだ構造は現在、表示・確認専用です。"
+            "ProteinMPNNとの接続は次の工程で実装します。"
+        )
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+
+        def show_structure(structure):
+            self.current_structure = structure
+
+            status.setText(
+                f"Source: {structure.source} | "
+                f"Chains: {len(structure.chains)} | "
+                f"Residues: {structure.residue_count}"
+            )
+
+            table.setRowCount(len(structure.chains))
+
+            for row, chain in enumerate(structure.chains):
+                values = [
+                    chain.chain_id or "(blank)",
+                    str(chain.length),
+                    chain.sequence,
+                ]
+
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(value)
+                    item.setToolTip(value)
+                    table.setItem(row, column, item)
+
+        def fetch_structure():
+            fetch_button.setEnabled(False)
+            file_button.setEnabled(False)
+
+            try:
+                structure = fetch_pdb(pdb_input.text())
+                show_structure(structure)
+            except Exception as exc:
+                QMessageBox.warning(
+                    widget, "PDB Error", str(exc)
+                )
+            finally:
+                fetch_button.setEnabled(True)
+                file_button.setEnabled(True)
+
+        def open_structure():
+            filename, _ = QFileDialog.getOpenFileName(
+                widget,
+                "PDBファイルを選択",
+                "",
+                "PDB files (*.pdb *.ent);;All files (*)"
+            )
+
+            if not filename:
+                return
+
+            try:
+                structure = load_pdb(filename)
+                show_structure(structure)
+            except Exception as exc:
+                QMessageBox.warning(
+                    widget, "PDB Error", str(exc)
+                )
+
+        fetch_button.clicked.connect(fetch_structure)
+        pdb_input.returnPressed.connect(fetch_structure)
+        file_button.clicked.connect(open_structure)
+
         layout.addStretch()
         return widget
-
 
     def design_page(self):
         widget, layout = self.page(
